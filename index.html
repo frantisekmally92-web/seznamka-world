@@ -1,2 +1,106 @@
 <!doctype html>
-<html lang="cs"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/><meta name="description" content="Seznamka World – seznamování pro dospělé."/><title>Seznamka World</title></head><body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>
+<html lang="cs">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Seznamka World</title>
+  <meta name="description" content="Seznamka World – seznamování pro dospělé 18+.">
+  <style>
+    :root{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#20202a;background:#f7f5fb}
+    *{box-sizing:border-box}body{margin:0}header{background:#5b3aa6;color:white;padding:22px 16px}
+    header h1{margin:0;font-size:26px}header p{margin:6px 0 0;opacity:.9}
+    main{max-width:760px;margin:22px auto;padding:0 14px}.card{background:white;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 3px 16px #21104412}
+    h2{margin-top:0;font-size:20px}input,textarea,button{font:inherit;width:100%;padding:12px;border:1px solid #d8d2e5;border-radius:10px;margin:6px 0}
+    button{background:#5b3aa6;color:white;border:0;font-weight:650;cursor:pointer}button.secondary{background:#eee9f7;color:#38216e}
+    .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.muted{color:#686477;font-size:14px}.status{padding:10px;border-radius:10px;background:#f0ebfa;margin:10px 0}
+    .profile{border:1px solid #eee8f5;border-radius:12px;padding:12px;margin:10px 0}.hidden{display:none}
+    @media(max-width:520px){.row{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+<header><h1>Seznamka World</h1><p>Seznamování pro dospělé 18+</p></header>
+<main>
+  <div class="card">
+    <h2>Vítej na Seznamka World</h2>
+    <p>Vytvoř si účet, doplň profil a seznamuj se. Základní používání je zdarma.</p>
+    <p class="muted">Toto je první jednoduchá verze. Než web zveřejníš, je potřeba dokončit nastavení Supabase, bezpečnost, moderaci a právní dokumenty.</p>
+  </div>
+
+  <section class="card" id="authCard">
+    <h2>Registrace nebo přihlášení</h2>
+    <label>E-mail</label><input id="email" type="email" autocomplete="email" placeholder="vas@email.cz">
+    <label>Heslo (alespoň 8 znaků)</label><input id="password" type="password" autocomplete="current-password" placeholder="Heslo">
+    <div class="row"><button id="signup">Zaregistrovat</button><button class="secondary" id="login">Přihlásit</button></div>
+    <div id="authStatus" class="status" aria-live="polite">Nejsi přihlášen/a.</div>
+  </section>
+
+  <section class="card hidden" id="profileCard">
+    <h2>Můj profil</h2>
+    <label>Jméno nebo přezdívka</label><input id="displayName" maxlength="60" placeholder="Jak ti máme říkat?">
+    <label>Věk (18+)</label><input id="age" type="number" min="18" max="120" placeholder="Věk">
+    <label>Město</label><input id="city" maxlength="80" placeholder="Město">
+    <label>Něco o sobě</label><textarea id="about" maxlength="700" rows="4" placeholder="Napiš pár slov o sobě"></textarea>
+    <button id="saveProfile">Uložit profil</button>
+    <button class="secondary" id="logout">Odhlásit se</button>
+    <div id="profileStatus" class="status" aria-live="polite"></div>
+  </section>
+  <footer class="muted">Seznamka World • Pouze pro osoby starší 18 let.</footer>
+</main>
+
+<script type="module">
+  import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+  // DOPLŇ pouze Project URL a veřejný anon/publishable key ze Supabase.
+  // Nikdy sem nevkládej service_role key ani heslo k databázi.
+  const SUPABASE_URL = 'DOPLN_SUPABASE_PROJECT_URL';
+  const SUPABASE_ANON_KEY = 'DOPLN_VEŘEJNY_ANON_NEBO_PUBLISHABLE_KLIC';
+  const configured = !SUPABASE_URL.startsWith('DOPLN_') && !SUPABASE_ANON_KEY.startsWith('DOPLN_');
+  const authStatus = document.querySelector('#authStatus');
+  const profileStatus = document.querySelector('#profileStatus');
+  const authCard = document.querySelector('#authCard');
+  const profileCard = document.querySelector('#profileCard');
+  let supabase;
+
+  function say(el, msg){ el.textContent = msg; }
+  if (!configured) {
+    say(authStatus, 'Web ještě není propojený se Supabase. Nejdříve je potřeba doplnit Project URL a veřejný anon/publishable key.');
+    document.querySelectorAll('#signup,#login').forEach(b=>b.disabled=true);
+  } else {
+    supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    document.querySelector('#signup').addEventListener('click', async()=>{
+      const email=document.querySelector('#email').value.trim(), password=document.querySelector('#password').value;
+      if(!email || password.length<8){say(authStatus,'Zadej platný e-mail a heslo alespoň 8 znaků.');return;}
+      const {error}=await supabase.auth.signUp({email,password});
+      say(authStatus,error ? error.message : 'Registrace odeslána. Pokud Supabase vyžaduje potvrzení e-mailu, otevři svou e-mailovou schránku.');
+    });
+    document.querySelector('#login').addEventListener('click', async()=>{
+      const email=document.querySelector('#email').value.trim(), password=document.querySelector('#password').value;
+      const {error}=await supabase.auth.signInWithPassword({email,password});
+      say(authStatus,error ? error.message : 'Přihlášení proběhlo.');
+      await refresh();
+    });
+    document.querySelector('#logout').addEventListener('click', async()=>{
+      await supabase.auth.signOut(); await refresh();
+    });
+    document.querySelector('#saveProfile').addEventListener('click', async()=>{
+      const {data:{user}}=await supabase.auth.getUser();
+      if(!user){say(profileStatus,'Nejdříve se přihlas.');return;}
+      const age=Number(document.querySelector('#age').value);
+      const display_name=document.querySelector('#displayName').value.trim();
+      if(!display_name || age<18 || age>120){say(profileStatus,'Vyplň přezdívku a věk 18 až 120 let.');return;}
+      const payload={id:user.id,display_name,age,city:document.querySelector('#city').value.trim(),about:document.querySelector('#about').value.trim()};
+      const {error}=await supabase.from('profiles').upsert(payload);
+      say(profileStatus,error ? error.message : 'Profil byl uložen.');
+    });
+    async function refresh(){
+      const {data:{session}}=await supabase.auth.getSession();
+      authCard.classList.toggle('hidden',!!session);
+      profileCard.classList.toggle('hidden',!session);
+      if(session) say(authStatus,'Přihlášeno.');
+    }
+    supabase.auth.onAuthStateChange(()=>refresh());
+    refresh();
+  }
+</script>
+</body>
+</html>
